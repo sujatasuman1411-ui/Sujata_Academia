@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ARIA — Daily Life Planner</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#07080f;
+  --s1:#0f1018;
+  --s2:#161824;
+  --s3:#1e2030;
+  --bdr:rgba(255,255,255,0.06);
+  --bdr2:rgba(255,255,255,0.11);
+  --txt:#dde1f0;
+  --muted:rgba(221,225,240,0.38);
+  --dim:rgba(221,225,240,0.18);
+  --gold:#f5c842;
+  --gold2:#ffe082;
+  --teal:#2dd4bf;
+  --rose:#fb7185;
+  --violet:#a78bfa;
+  --sky:#38bdf8;
+  --green:#4ade80;
+  --orange:#fb923c;
+  --disp:'Outfit',sans-serif;
+  --mono:'JetBrains Mono',monospace;
+}
+html,body{height:100%;background:var(--bg)}
+body{font-family:var(--disp);color:var(--txt);overflow:hidden;display:flex;flex-direction:column}
+
+/* stars bg */
+body::before{
+  content:'';position:fixed;inset:0;
+  background:radial-gradient(ellipse at 20% 10%,rgba(167,139,250,0.06) 0%,transparent 50%),
+             radial-gradient(ellipse at 80% 90%,rgba(45,212,191,0.05) 0%,transparent 50%);
+  pointer-events:none;z-index:0;
+}
+
+/* ALARM OVERLAY */
+#alarm-overlay{
+  display:none;position:fixed;inset:0;z-index:9999;
+  background:rgba(7,8,15,0.92);backdrop-filter:blur(12px);
+  align-items:center;justify-content:center;flex-direction:column;gap:1.5rem;
+  animation:fadeIn 0.4s ease;
+}
+#alarm-overlay.show{display:flex}
+.alarm-orb{
+  width:120px;height:120px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:48px;
+  animation:orbRing 1.2s ease-in-out infinite;
+}
+@keyframes orbRing{
+  0%,100%{box-shadow:0 0 0 0 rgba(245,200,66,0.6),0 0 30px rgba(245,200,66,0.3)}
+  50%{box-shadow:0 0 0 24px rgba(245,200,66,0),0 0 60px rgba(245,200,66,0.5)}
+}
+.alarm-title{font-size:28px;font-weight:800;text-align:center;line-height:1.2}
+.alarm-msg{font-size:15px;color:var(--muted);text-align:center;max-width:320px}
+.alarm-dismiss{
+  margin-top:0.5rem;padding:12px 32px;border-radius:40px;border:none;
+  font-family:var(--disp);font-size:15px;font-weight:600;cursor:pointer;
+  transition:transform 0.15s,opacity 0.15s;
+}
+.alarm-dismiss:hover{transform:scale(1.04);opacity:0.9}
+
+/* TOAST */
+#toast-wrap{position:fixed;top:1rem;right:1rem;z-index:8888;display:flex;flex-direction:column;gap:8px}
+.toast{
+  background:var(--s2);border:1px solid var(--bdr2);border-radius:10px;
+  padding:12px 16px;font-size:13px;max-width:280px;
+  animation:toastIn 0.3s ease;box-shadow:0 8px 32px rgba(0,0,0,0.4);
+}
+@keyframes toastIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:translateX(0)}}
+.toast-out{animation:toastOut 0.3s ease forwards}
+@keyframes toastOut{to{opacity:0;transform:translateX(20px)}}
+
+/* LAYOUT */
+.app{display:flex;flex-direction:column;height:100vh;position:relative;z-index:1;max-width:900px;margin:0 auto;width:100%}
+
+/* HEADER */
+header{
+  padding:1rem 1.5rem 0.75rem;
+  border-bottom:1px solid var(--bdr);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.logo{font-size:20px;font-weight:800;letter-spacing:-0.03em;display:flex;align-items:center;gap:10px}
+.logo-ring{
+  width:32px;height:32px;border-radius:50%;
+  background:conic-gradient(var(--gold),var(--teal),var(--violet),var(--gold));
+  display:flex;align-items:center;justify-content:center;
+  animation:spin 8s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.logo-inner{width:24px;height:24px;border-radius:50%;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:11px}
+
+.live-time{font-family:var(--mono);font-size:13px;color:var(--muted)}
+.points-badge{
+  display:flex;align-items:center;gap:6px;
+  background:rgba(245,200,66,0.1);border:1px solid rgba(245,200,66,0.25);
+  border-radius:20px;padding:5px 12px;font-size:13px;font-weight:600;color:var(--gold);
+}
+
+/* NAV TABS */
+.tabs{display:flex;gap:2px;padding:0.6rem 1.5rem;border-bottom:1px solid var(--bdr);overflow-x:auto}
+.tab{
+  font-size:12px;font-family:var(--mono);letter-spacing:0.06em;
+  color:var(--muted);padding:5px 14px;border:1px solid transparent;
+  border-radius:5px;cursor:pointer;background:none;white-space:nowrap;
+  transition:all 0.15s;text-transform:uppercase;
+}
+.tab.active{color:var(--gold);border-color:rgba(245,200,66,0.25);background:rgba(245,200,66,0.07)}
+.tab:hover:not(.active){color:var(--txt)}
+
+/* PANELS */
+.panels{flex:1;overflow:hidden;display:flex;flex-direction:column}
+.panel{display:none;flex:1;flex-direction:column;overflow-y:auto;padding:1.25rem 1.5rem;
+  scrollbar-width:thin;scrollbar-color:var(--bdr2) transparent}
+.panel.active{display:flex}
+.panel::-webkit-scrollbar{width:4px}
+.panel::-webkit-scrollbar-thumb{background:var(--bdr2);border-radius:2px}
+
+/* SECTION TITLE */
+.sec{font-size:11px;font-family:var(--mono);letter-spacing:0.1em;color:var(--dim);
+  text-transform:uppercase;margin-bottom:0.75rem;margin-top:1.25rem}
+.sec:first-child{margin-top:0}
+
+/* ROUTINE CARDS */
+.routine-grid{display:flex;flex-direction:column;gap:8px}
+.routine-card{
+  display:flex;align-items:center;gap:14px;padding:14px 16px;
+  background:var(--s1);border:1px solid var(--bdr);border-radius:10px;
+  transition:border-color 0.15s;position:relative;overflow:hidden;
+}
+.routine-card::before{
+  content:'';position:absolute;left:0;top:0;bottom:0;width:3px;
+  border-radius:3px 0 0 3px;
+}
+.routine-card.morning::before{background:var(--gold)}
+.routine-card.work::before{background:var(--sky)}
+.routine-card.evening::before{background:var(--violet)}
+.routine-card.night::before{background:var(--teal)}
+.routine-card.deadline::before{background:var(--rose)}
+
+.routine-time{
+  font-family:var(--mono);font-size:13px;font-weight:500;color:var(--muted);
+  min-width:50px;
+}
+.routine-icon{font-size:20px;width:28px;text-align:center}
+.routine-info{flex:1}
+.routine-title{font-size:14px;font-weight:600;margin-bottom:2px}
+.routine-desc{font-size:12px;color:var(--muted)}
+.routine-pts{font-size:11px;font-family:var(--mono);color:var(--gold);background:rgba(245,200,66,0.1);padding:2px 8px;border-radius:10px}
+.routine-status{font-size:18px}
+
+/* TASKS */
+.task-add-row{display:flex;gap:8px;margin-bottom:1rem}
+input[type=text],input[type=datetime-local],select,textarea{
+  background:var(--s2);border:1px solid var(--bdr2);border-radius:8px;
+  color:var(--txt);font-family:var(--disp);font-size:13px;padding:9px 13px;
+  outline:none;transition:border-color 0.15s;
+}
+input:focus,select:focus,textarea:focus{border-color:rgba(245,200,66,0.4)}
+input::placeholder{color:var(--dim)}
+select option{background:var(--s2)}
+.btn{
+  padding:9px 16px;border-radius:8px;border:none;
+  font-family:var(--disp);font-size:13px;font-weight:600;cursor:pointer;transition:all 0.15s;
+}
+.btn-gold{background:rgba(245,200,66,0.15);border:1px solid rgba(245,200,66,0.3);color:var(--gold)}
+.btn-gold:hover{background:rgba(245,200,66,0.25)}
+.btn-sm{padding:6px 12px;font-size:12px;border-radius:6px}
+
+.task-item{
+  display:flex;align-items:center;gap:10px;padding:11px 14px;
+  background:var(--s1);border:1px solid var(--bdr);border-radius:8px;
+  margin-bottom:6px;animation:fadeUp 0.25s ease;
+}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.check{
+  width:18px;height:18px;border-radius:4px;border:1px solid var(--bdr2);
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  flex-shrink:0;font-size:11px;color:transparent;transition:all 0.15s;
+}
+.check.done{background:rgba(74,222,128,0.15);border-color:var(--green);color:var(--green)}
+.task-txt{flex:1;font-size:13px}
+.task-txt.done{color:var(--muted);text-decoration:line-through}
+.task-deadline{font-size:11px;font-family:var(--mono);color:var(--rose)}
+.task-tag{font-size:10px;padding:2px 8px;border-radius:10px;letter-spacing:0.04em}
+.tag-work{background:rgba(56,189,248,0.12);color:var(--sky)}
+.tag-personal{background:rgba(167,139,250,0.12);color:var(--violet)}
+.tag-urgent{background:rgba(251,113,133,0.12);color:var(--rose)}
+.del-btn{background:none;border:none;color:var(--dim);cursor:pointer;font-size:14px;opacity:0;transition:opacity 0.15s;padding:2px 5px}
+.task-item:hover .del-btn{opacity:1}
+
+/* REWARDS */
+.reward-hero{
+  background:linear-gradient(135deg,rgba(245,200,66,0.1),rgba(255,224,130,0.05));
+  border:1px solid rgba(245,200,66,0.2);border-radius:14px;padding:1.5rem;
+  text-align:center;margin-bottom:1.25rem;
+}
+.big-pts{font-size:56px;font-weight:800;color:var(--gold);line-height:1;letter-spacing:-0.04em}
+.pts-label{font-size:13px;color:var(--muted);margin-top:4px}
+.badge-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px;margin-top:1rem}
+.badge{
+  background:var(--s1);border:1px solid var(--bdr);border-radius:10px;
+  padding:14px 10px;text-align:center;
+}
+.badge-icon{font-size:24px;margin-bottom:6px}
+.badge-name{font-size:11px;color:var(--muted);line-height:1.3}
+.badge.earned{border-color:rgba(245,200,66,0.3);background:rgba(245,200,66,0.05)}
+.badge.earned .badge-name{color:var(--gold)}
+
+.weekly-card{
+  background:var(--s2);border:1px solid var(--bdr2);border-radius:10px;padding:1rem 1.25rem;
+  margin-bottom:8px;font-size:13px;line-height:1.6;
+}
+.weekly-card h4{font-size:14px;font-weight:700;margin-bottom:6px;color:var(--gold)}
+
+/* Progress bar */
+.prog-bar{height:6px;background:var(--s3);border-radius:3px;overflow:hidden;margin:6px 0}
+.prog-fill{height:100%;border-radius:3px;transition:width 0.6s ease}
+
+/* Suggestions */
+.suggestion-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.suggestion-card{
+  background:var(--s1);border:1px solid var(--bdr);border-radius:10px;padding:14px;
+  cursor:pointer;transition:all 0.2s;text-align:center;
+}
+.suggestion-card:hover{border-color:var(--bdr2);transform:translateY(-2px)}
+.suggestion-card .icon{font-size:28px;margin-bottom:8px}
+.suggestion-card .name{font-size:13px;font-weight:600;margin-bottom:3px}
+.suggestion-card .desc{font-size:11px;color:var(--muted)}
+.suggestion-card .pts{font-size:11px;font-family:var(--mono);color:var(--teal);margin-top:6px}
+
+.empty{text-align:center;color:var(--dim);font-size:12px;padding:2rem;letter-spacing:0.05em}
+
+/* SETTINGS toggle */
+.toggle-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--bdr)}
+.toggle-label{font-size:13px}
+.toggle-sub{font-size:11px;color:var(--muted);margin-top:2px}
+.toggle{width:40px;height:22px;background:var(--s3);border-radius:11px;position:relative;cursor:pointer;transition:background 0.2s;border:none;flex-shrink:0}
+.toggle.on{background:rgba(245,200,66,0.5)}
+.toggle::after{content:'';position:absolute;width:16px;height:16px;border-radius:50%;background:var(--txt);top:3px;left:3px;transition:left 0.2s}
+.toggle.on::after{left:21px}
+</style>
+</head>
+<body>
+
+<!-- ALARM OVERLAY -->
+<div id="alarm-overlay">
+  <div class="alarm-orb" id="alarm-icon">⏰</div>
+  <div class="alarm-title" id="alarm-title">Wake Up!</div>
+  <div class="alarm-msg" id="alarm-msg">Good morning! Time to start your day.</div>
+  <button class="alarm-dismiss btn" id="alarm-dismiss-btn" onclick="dismissAlarm()">Dismiss</button>
+</div>
+
+<!-- TOAST -->
+<div id="toast-wrap"></div>
+
+<div class="app">
+  <header>
+    <div class="logo">
+      <div class="logo-ring"><div class="logo-inner">✦</div></div>
+      ARIA
+    </div>
+    <div id="live-time" class="live-time">00:00:00</div>
+    <div class="points-badge">✦ <span id="hdr-pts">0</span> pts</div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" onclick="switchTab('routine')">⏱ Routine</button>
+    <button class="tab" onclick="switchTab('tasks')">✓ Tasks</button>
+    <button class="tab" onclick="switchTab('relax')">🌙 Evening</button>
+    <button class="tab" onclick="switchTab('rewards')">✦ Rewards</button>
+    <button class="tab" onclick="switchTab('settings')">⚙ Settings</button>
+  </nav>
+
+  <div class="panels">
+
+    <!-- ROUTINE PANEL -->
+    <div class="panel active" id="panel-routine">
+      <div class="sec">Today's Schedule</div>
+      <div class="routine-grid" id="routine-grid"></div>
+
+      <div class="sec" style="margin-top:1.5rem">Custom Deadlines</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:1rem">
+        <input type="text" id="dl-title" placeholder="Deadline title..." style="flex:1;min-width:150px">
+        <input type="datetime-local" id="dl-time" style="flex:1;min-width:160px">
+        <button class="btn btn-gold" onclick="addDeadline()">+ Set Alarm</button>
+      </div>
+      <div id="deadline-list"></div>
+    </div>
+
+    <!-- TASKS PANEL -->
+    <div class="panel" id="panel-tasks">
+      <div class="sec">Add Task</div>
+      <div class="task-add-row" style="flex-wrap:wrap">
+        <input type="text" id="task-in" placeholder="Task description..." style="flex:1;min-width:180px" onkeydown="if(event.key==='Enter')addTask()">
+        <select id="task-tag-sel">
+          <option value="work">work</option>
+          <option value="personal">personal</option>
+          <option value="urgent">urgent</option>
+        </select>
+        <input type="datetime-local" id="task-dl" style="flex:1;min-width:160px">
+        <button class="btn btn-gold" onclick="addTask()">+ Add</button>
+      </div>
+      <div class="sec">Active</div>
+      <div id="active-tasks"></div>
+      <div class="sec">Completed</div>
+      <div id="done-tasks"></div>
+    </div>
+
+    <!-- EVENING / RELAX PANEL -->
+    <div class="panel" id="panel-relax">
+      <div class="sec">Evening Suggestions — pick what to do tonight</div>
+      <div class="suggestion-grid" id="suggestion-grid"></div>
+
+      <div class="sec" style="margin-top:1.5rem">Today's Check-in</div>
+      <div id="checkin-area">
+        <div class="weekly-card">
+          <h4>How was your day? ✦</h4>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+            <button class="btn btn-gold btn-sm" onclick="checkin('great')">🌟 Great</button>
+            <button class="btn btn-gold btn-sm" onclick="checkin('good')">😊 Good</button>
+            <button class="btn btn-gold btn-sm" onclick="checkin('okay')">😐 Okay</button>
+            <button class="btn btn-gold btn-sm" onclick="checkin('hard')">😓 Tough day</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sec">Done List Review</div>
+      <div id="done-preview"></div>
+    </div>
+
+    <!-- REWARDS PANEL -->
+    <div class="panel" id="panel-rewards">
+      <div class="reward-hero">
+        <div class="big-pts" id="total-pts">0</div>
+        <div class="pts-label">Total Points This Week</div>
+        <div class="prog-bar" style="margin-top:12px;max-width:300px;margin-inline:auto">
+          <div class="prog-fill" id="week-prog" style="background:linear-gradient(90deg,var(--gold),var(--gold2));width:0%"></div>
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px"><span id="prog-label">0 / 700 pts for weekly goal</span></div>
+      </div>
+
+      <div class="sec">Badges Earned</div>
+      <div class="badge-grid" id="badge-grid"></div>
+
+      <div class="sec">Weekly Feedback</div>
+      <div id="weekly-feedback"></div>
+      <div style="margin-top:0.75rem">
+        <button class="btn btn-gold" onclick="generateWeeklyFeedback()">✦ Generate This Week's Report</button>
+      </div>
+    </div>
+
+    <!-- SETTINGS PANEL -->
+    <div class="panel" id="panel-settings">
+      <div class="sec">Alarm Times</div>
+      <div id="alarm-settings"></div>
+      <div class="sec" style="margin-top:1.5rem">Notifications</div>
+      <div class="toggle-row">
+        <div><div class="toggle-label">Browser Notifications</div><div class="toggle-sub">Get notified even when tab is in background</div></div>
+        <button class="toggle" id="notif-toggle" onclick="toggleNotifs()"></button>
+      </div>
+      <div class="toggle-row">
+        <div><div class="toggle-label">Alarm Sound</div><div class="toggle-sub">Play audio beep on alarms</div></div>
+        <button class="toggle on" id="sound-toggle" onclick="toggleSound()"></button>
+      </div>
+      <div class="sec" style="margin-top:1.5rem">Reset</div>
+      <button class="btn btn-gold" onclick="if(confirm('Reset all points and tasks?')){resetAll()}">Reset Weekly Data</button>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ══ STATE ══
+let state = JSON.parse(localStorage.getItem('aria_state') || 'null') || {
+  points: 0,
+  tasks: [],
+  deadlines: [],
+  checkins: [],
+  completedRoutines: {},
+  soundOn: true,
+  notifOn: false,
+  alarmTimes: {
+    wakeup: '06:30',
+    research: '19:00',
+    todo: '09:30',
+    doneCheck: '20:00',
+    eveningSuggest: '19:00'
+  },
+  weeklyFeedback: null,
+  weekStart: getWeekStart()
+};
+
+function save(){localStorage.setItem('aria_state',JSON.stringify(state))}
+
+function getWeekStart(){
+  const d=new Date();
+  d.setHours(0,0,0,0);
+  d.setDate(d.getDate()-d.getDay());
+  return d.toDateString();
+}
+
+// ══ ROUTINE SCHEDULE ══
+const ROUTINES = [
+  {id:'wakeup',  time:'wakeup',  label:'Wake Up Alarm',  icon:'☀️', desc:'Start your morning routine',   cat:'morning', pts:20, color:'var(--gold)'},
+  {id:'todo',    time:'todo',    label:'Plan Your Day',   icon:'📋', desc:'Set your to-do list for today', cat:'morning', pts:15, color:'var(--sky)'},
+  {id:'research',time:'research',label:'Research Time',   icon:'🔍', desc:'Web search & learning session',  cat:'work',    pts:25, color:'var(--sky)'},
+  {id:'doneCheck',time:'doneCheck',label:'Done List Check', icon:'✅', desc:'Review completed tasks & earn points', cat:'evening', pts:10, color:'var(--violet)'},
+  {id:'eveningSuggest',time:'eveningSuggest',label:'Relax Time',icon:'🌙',desc:'Evening self-care suggestions', cat:'night', pts:15, color:'var(--teal)'},
+];
+
+function renderRoutine(){
+  const today = new Date().toDateString();
+  const grid = document.getElementById('routine-grid');
+  grid.innerHTML = ROUTINES.map(r=>{
+    const timeStr = state.alarmTimes[r.time];
+    const done = state.completedRoutines[today+r.id];
+    return `<div class="routine-card ${r.cat}">
+      <div class="routine-time">${timeStr}</div>
+      <div class="routine-icon">${r.icon}</div>
+      <div class="routine-info">
+        <div class="routine-title">${r.label}</div>
+        <div class="routine-desc">${r.desc}</div>
+      </div>
+      <div class="routine-pts">+${r.pts}pts</div>
+      <div class="routine-status">${done?'✅':'⬜'}</div>
+    </div>`;
+  }).join('');
+
+  // Deadlines
+  const dlList = document.getElementById('deadline-list');
+  if(state.deadlines.length===0){
+    dlList.innerHTML='<div class="empty">No deadlines set</div>';
+  } else {
+    dlList.innerHTML = state.deadlines.map(d=>{
+      const t=new Date(d.datetime);
+      const fmt=t.toLocaleDateString('en-US',{month:'short',day:'numeric'})+' '+t.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
+      const isPast = t < new Date();
+      return `<div class="task-item">
+        <div style="font-size:16px">🔔</div>
+        <div style="flex:1">
+          <div style="font-size:13px;font-weight:600">${d.title}</div>
+          <div class="task-deadline">${fmt}${isPast?' · overdue':''}</div>
+        </div>
+        <button class="del-btn" onclick="removeDeadline(${d.id})">✕</button>
+      </div>`;
+    }).join('');
+  }
+}
+
+function addDeadline(){
+  const title = document.getElementById('dl-title').value.trim();
+  const dt = document.getElementById('dl-time').value;
+  if(!title||!dt) return toast('Fill in deadline title and time','⚠️');
+  state.deadlines.push({id:Date.now(),title,datetime:dt});
+  document.getElementById('dl-title').value='';
+  save(); renderRoutine(); toast('Deadline alarm set!','🔔');
+}
+
+function removeDeadline(id){
+  state.deadlines=state.deadlines.filter(d=>d.id!==id);
+  save(); renderRoutine();
+}
+
+// ══ TASKS ══
+function renderTasks(){
+  const active=state.tasks.filter(t=>!t.done);
+  const done=state.tasks.filter(t=>t.done);
+
+  const el = id => document.getElementById(id);
+  el('active-tasks').innerHTML = active.length===0
+    ? '<div class="empty">No active tasks · add one above</div>'
+    : active.map(t=>taskHTML(t)).join('');
+  el('done-tasks').innerHTML = done.length===0
+    ? '<div class="empty">Nothing completed yet</div>'
+    : done.map(t=>taskHTML(t)).join('');
+}
+
+function taskHTML(t){
+  const dl = t.deadline ? `<div class="task-deadline">⏰ ${new Date(t.deadline).toLocaleString('en-US',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</div>` : '';
+  return `<div class="task-item">
+    <div class="check ${t.done?'done':''}" onclick="toggleTask(${t.id})">${t.done?'✓':''}</div>
+    <div style="flex:1;min-width:0">
+      <div class="task-txt ${t.done?'done':''}">${t.text}</div>
+      ${dl}
+    </div>
+    <span class="task-tag tag-${t.tag}">${t.tag}</span>
+    <button class="del-btn" onclick="deleteTask(${t.id})">✕</button>
+  </div>`;
+}
+
+function addTask(){
+  const text=document.getElementById('task-in').value.trim();
+  if(!text) return;
+  const tag=document.getElementById('task-tag-sel').value;
+  const dl=document.getElementById('task-dl').value;
+  state.tasks.push({id:Date.now(),text,tag,done:false,deadline:dl||null});
+  document.getElementById('task-in').value='';
+  document.getElementById('task-dl').value='';
+  save(); renderTasks(); toast('Task added!','✓');
+}
+
+function toggleTask(id){
+  const t=state.tasks.find(t=>t.id===id);
+  if(!t) return;
+  if(!t.done){
+    addPoints(10,'Task completed');
+    toast('Task done! +10 pts','✅');
+  }
+  t.done=!t.done;
+  save(); renderTasks(); renderDonePreview();
+}
+
+function deleteTask(id){state.tasks=state.tasks.filter(t=>t.id!==id);save();renderTasks()}
+
+// ══ EVENING ══
+const SUGGESTIONS = [
+  {icon:'🛁',name:'Bath Time',     desc:'Warm soak, unwind', pts:15},
+  {icon:'🎨',name:'Drawing',       desc:'Sketch or doodle',  pts:20},
+  {icon:'🧹',name:'Clean Up',      desc:'Tidy your space',   pts:15},
+  {icon:'📚',name:'Read a Book',   desc:'30 min reading',    pts:20},
+  {icon:'🧘',name:'Meditation',    desc:'Breathe & be still',pts:20},
+  {icon:'🚶',name:'Evening Walk',  desc:'Fresh air outside', pts:20},
+  {icon:'🎵',name:'Listen to Music',desc:'Wind down playlist',pts:10},
+  {icon:'📓',name:'Journaling',    desc:'Write your thoughts',pts:20},
+  {icon:'🍵',name:'Herbal Tea',    desc:'Quiet tea moment',  pts:10},
+  {icon:'🌿',name:'Plant Care',    desc:'Water your plants', pts:10},
+];
+
+function renderEvening(){
+  document.getElementById('suggestion-grid').innerHTML = SUGGESTIONS.map(s=>`
+    <div class="suggestion-card" onclick="pickSuggestion('${s.name}',${s.pts})">
+      <div class="icon">${s.icon}</div>
+      <div class="name">${s.name}</div>
+      <div class="desc">${s.desc}</div>
+      <div class="pts">+${s.pts} pts</div>
+    </div>`).join('');
+  renderDonePreview();
+}
+
+function pickSuggestion(name,pts){
+  addPoints(pts,`Evening: ${name}`);
+  toast(`${name} chosen! +${pts} pts 🌙`,'✨');
+}
+
+function checkin(mood){
+  const msgs={
+    great:'Amazing! You crushed it today. +30 pts! 🌟',
+    good:'Great job keeping up! +20 pts 😊',
+    okay:'Every day counts. +15 pts. Tomorrow will be better 💪',
+    hard:'Tough days build resilience. +10 pts. Be kind to yourself 🌙'
+  };
+  const ptsMap={great:30,good:20,okay:15,hard:10};
+  addPoints(ptsMap[mood],`Daily check-in`);
+  state.checkins.push({date:new Date().toDateString(),mood});
+  save();
+  document.getElementById('checkin-area').innerHTML=`<div class="weekly-card" style="color:var(--gold)">${msgs[mood]}</div>`;
+}
+
+function renderDonePreview(){
+  const done=state.tasks.filter(t=>t.done);
+  const el=document.getElementById('done-preview');
+  if(!el) return;
+  if(done.length===0){el.innerHTML='<div class="empty">Complete tasks to see them here</div>';return;}
+  el.innerHTML=done.slice(-5).map(t=>`
+    <div class="task-item">
+      <div class="check done">✓</div>
+      <div class="task-txt done" style="flex:1">${t.text}</div>
+      <span class="task-tag tag-${t.tag}">${t.tag}</span>
+    </div>`).join('');
+}
+
+// ══ REWARDS ══
+const BADGES = [
+  {id:'first_task', icon:'🌱', name:'First Task',  req:'Complete your first task', check:()=>state.tasks.filter(t=>t.done).length>=1},
+  {id:'five_tasks', icon:'⭐',  name:'Five Tasks',  req:'Complete 5 tasks',          check:()=>state.tasks.filter(t=>t.done).length>=5},
+  {id:'ten_tasks',  icon:'🏆',  name:'Task Master', req:'Complete 10 tasks',          check:()=>state.tasks.filter(t=>t.done).length>=10},
+  {id:'pts_100',    icon:'💎',  name:'Century',     req:'Earn 100 points',            check:()=>state.points>=100},
+  {id:'pts_300',    icon:'👑',  name:'300 Club',    req:'Earn 300 points',            check:()=>state.points>=300},
+  {id:'checkin_3',  icon:'🗓',  name:'Consistent',  req:'Check in 3 days in a row',  check:()=>state.checkins.length>=3},
+  {id:'morning',    icon:'☀️', name:'Early Bird',  req:'Complete morning routine',   check:()=>!!state.completedRoutines[new Date().toDateString()+'wakeup']},
+  {id:'relax',      icon:'🌙', name:'Mindful',     req:'Pick an evening activity',   check:()=>state.points>0},
+];
+
+function renderRewards(){
+  document.getElementById('total-pts').textContent=state.points;
+  document.getElementById('hdr-pts').textContent=state.points;
+  const pct=Math.min(100,(state.points/700)*100);
+  document.getElementById('week-prog').style.width=pct+'%';
+  document.getElementById('prog-label').textContent=`${state.points} / 700 pts for weekly goal`;
+
+  document.getElementById('badge-grid').innerHTML=BADGES.map(b=>{
+    const earned=b.check();
+    return `<div class="badge ${earned?'earned':''}">
+      <div class="badge-icon" style="${earned?'':'filter:grayscale(1);opacity:0.3'}">${b.icon}</div>
+      <div class="badge-name">${b.name}${earned?'<br><span style="color:var(--green);font-size:10px">earned</span>':''}</div>
+    </div>`;
+  }).join('');
+
+  if(state.weeklyFeedback){
+    document.getElementById('weekly-feedback').innerHTML=`<div class="weekly-card"><h4>This Week's Report</h4>${state.weeklyFeedback}</div>`;
+  }
+}
+
+async function generateWeeklyFeedback(){
+  const done=state.tasks.filter(t=>t.done).length;
+  const checkins=state.checkins.length;
+  const pts=state.points;
+  const el=document.getElementById('weekly-feedback');
+  el.innerHTML='<div class="weekly-card" style="color:var(--muted)">Generating your report ✦</div>';
+  try{
+    const res=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        model:'claude-sonnet-4-20250514',max_tokens:400,
+        messages:[{role:'user',content:`You are ARIA, a warm personal assistant. Generate a short, encouraging weekly feedback report for a user.
+Stats: ${pts} points earned, ${done} tasks completed, ${checkins} daily check-ins.
+Write 3 short paragraphs: 1) Praise their achievements, 2) One specific suggestion to improve, 3) A motivating quote or thought for next week.
+Keep it warm, personal, under 150 words total.`}]
+      })
+    });
+    const data=await res.json();
+    const txt=data.content?.map(b=>b.text||'').join('').trim()||'Great work this week! Keep going.';
+    state.weeklyFeedback=txt;
+    save();
+    el.innerHTML=`<div class="weekly-card"><h4>This Week's Report ✦</h4>${txt.replace(/\n/g,'<br>')}</div>`;
+  }catch(e){
+    el.innerHTML='<div class="weekly-card" style="color:var(--rose)">Could not generate report. Check your connection.</div>';
+  }
+}
+
+// ══ SETTINGS ══
+function renderSettings(){
+  const labels={wakeup:'Wake Up Alarm ☀️',todo:'Plan Your Day 📋',research:'Research Time 🔍',doneCheck:'Done List Check ✅',eveningSuggest:'Evening Relax 🌙'};
+  document.getElementById('alarm-settings').innerHTML=Object.entries(state.alarmTimes).map(([k,v])=>`
+    <div class="toggle-row">
+      <div><div class="toggle-label">${labels[k]}</div></div>
+      <input type="time" value="${v}" onchange="state.alarmTimes['${k}']=this.value;save()"
+        style="background:var(--s2);border:1px solid var(--bdr2);border-radius:6px;color:var(--txt);font-family:var(--mono);font-size:13px;padding:5px 9px;outline:none;colorscheme:dark">
+    </div>`).join('');
+  document.getElementById('notif-toggle').className='toggle'+(state.notifOn?' on':'');
+  document.getElementById('sound-toggle').className='toggle'+(state.soundOn?' on':'');
+}
+
+function toggleNotifs(){
+  if(!state.notifOn){
+    Notification.requestPermission().then(p=>{
+      state.notifOn=(p==='granted');
+      save();renderSettings();
+      if(p==='granted') toast('Notifications enabled!','🔔');
+      else toast('Permission denied','⚠️');
+    });
+  } else {state.notifOn=false;save();renderSettings();}
+}
+
+function toggleSound(){state.soundOn=!state.soundOn;save();renderSettings()}
+
+// ══ ALARM ENGINE ══
+let lastAlarmFired = {};
+let alarmAudio = null;
+
+function checkAlarms(){
+  const now=new Date();
+  const hhmm=now.toTimeString().slice(0,5);
+  const today=now.toDateString();
+
+  ROUTINES.forEach(r=>{
+    const alarmTime=state.alarmTimes[r.id];
+    const key=today+r.id;
+    if(hhmm===alarmTime && !lastAlarmFired[key]){
+      lastAlarmFired[key]=true;
+      fireAlarm(r.icon,r.label,r.desc,r.id,r.pts);
+    }
+  });
+
+  // Deadline check
+  state.deadlines.forEach(d=>{
+    const dt=new Date(d.datetime);
+    const diff=dt-now;
+    const key='deadline'+d.id;
+    // Alert 5 min before
+    if(diff>0 && diff<5*60*1000 && !lastAlarmFired[key]){
+      lastAlarmFired[key]=true;
+      fireAlarm('🔔','Deadline Approaching!',`"${d.title}" is due in 5 minutes!`,'deadline',0);
+    }
+    // Alert at time
+    const key2='deadline_now'+d.id;
+    if(diff>-60000 && diff<0 && !lastAlarmFired[key2]){
+      lastAlarmFired[key2]=true;
+      fireAlarm('⏰','Deadline!',`"${d.title}" is due NOW!`,'deadline_now',0);
+    }
+  });
+}
+
+let pendingRoutineId=null, pendingPts=0;
+
+function fireAlarm(icon, title, msg, routineId, pts){
+  const overlay=document.getElementById('alarm-overlay');
+  document.getElementById('alarm-icon').textContent=icon;
+  document.getElementById('alarm-title').textContent=title;
+  document.getElementById('alarm-msg').textContent=msg;
+  pendingRoutineId=routineId;
+  pendingPts=pts;
+
+  // Color dismiss btn
+  const btn=document.getElementById('alarm-dismiss-btn');
+  btn.style.background=pts?'rgba(245,200,66,0.2)':'rgba(255,255,255,0.1)';
+  btn.style.color=pts?'var(--gold)':'var(--txt)';
+  btn.style.border=pts?'1px solid rgba(245,200,66,0.4)':'1px solid rgba(255,255,255,0.2)';
+  btn.textContent=pts?`Dismiss (+${pts} pts)`:'Dismiss';
+
+  overlay.classList.add('show');
+
+  if(state.soundOn) playBeep();
+  if(state.notifOn && Notification.permission==='granted'){
+    new Notification('ARIA — '+title,{body:msg,icon:'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><text y="26" font-size="28">✦</text></svg>'});
+  }
+}
+
+function dismissAlarm(){
+  document.getElementById('alarm-overlay').classList.remove('show');
+  if(pendingRoutineId && pendingPts>0){
+    const today=new Date().toDateString();
+    state.completedRoutines[today+pendingRoutineId]=true;
+    addPoints(pendingPts,'Routine: '+pendingRoutineId);
+    toast(`Routine done! +${pendingPts} pts`,'✦');
+    renderRoutine();
+  }
+  stopBeep();
+}
+
+function playBeep(){
+  try{
+    const ctx=new(window.AudioContext||window.webkitAudioContext)();
+    alarmAudio=ctx;
+    function beep(t){
+      const osc=ctx.createOscillator();
+      const gain=ctx.createGain();
+      osc.connect(gain);gain.connect(ctx.destination);
+      osc.frequency.value=880;
+      gain.gain.setValueAtTime(0.3,t);
+      gain.gain.exponentialRampToValueAtTime(0.001,t+0.3);
+      osc.start(t);osc.stop(t+0.3);
+    }
+    for(let i=0;i<6;i++) beep(ctx.currentTime+i*0.5);
+  }catch(e){}
+}
+
+function stopBeep(){if(alarmAudio){try{alarmAudio.close()}catch(e){}alarmAudio=null;}}
+
+// ══ POINTS ══
+function addPoints(n, reason){
+  state.points+=n;
+  save();
+  document.getElementById('hdr-pts').textContent=state.points;
+  if(document.getElementById('panel-rewards').classList.contains('active')) renderRewards();
+}
+
+// ══ TOAST ══
+function toast(msg, icon='✦'){
+  const wrap=document.getElementById('toast-wrap');
+  const el=document.createElement('div');
+  el.className='toast';
+  el.innerHTML=`<span style="margin-right:7px">${icon}</span>${msg}`;
+  wrap.appendChild(el);
+  setTimeout(()=>{el.classList.add('toast-out');setTimeout(()=>el.remove(),300)},3000);
+}
+
+// ══ CLOCK ══
+function updateClock(){
+  const now=new Date();
+  document.getElementById('live-time').textContent=
+    now.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+
+// ══ TAB SWITCH ══
+function switchTab(name){
+  const tabs={routine:0,tasks:1,relax:2,rewards:3,settings:4};
+  document.querySelectorAll('.tab').forEach((t,i)=>t.classList.toggle('active',i===tabs[name]));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById('panel-'+name).classList.add('active');
+  if(name==='routine') renderRoutine();
+  if(name==='tasks') renderTasks();
+  if(name==='relax') renderEvening();
+  if(name==='rewards') renderRewards();
+  if(name==='settings') renderSettings();
+}
+
+function resetAll(){
+  state.points=0;state.tasks=[];state.deadlines=[];
+  state.checkins=[];state.completedRoutines={};state.weeklyFeedback=null;
+  save();renderRoutine();renderTasks();renderEvening();renderRewards();
+  toast('Data reset','🔄');
+}
+
+// ══ INIT ══
+// Reset weekly data if new week
+if(state.weekStart !== getWeekStart()){
+  state.weekStart=getWeekStart();
+  state.points=0;
+  state.completedRoutines={};
+  state.checkins=[];
+  state.weeklyFeedback=null;
+  save();
+}
+
+updateClock();
+setInterval(updateClock,1000);
+setInterval(checkAlarms,10000); // check every 10s
+checkAlarms();
+renderRoutine();
+renderTasks();
+
+// Set default datetime
+const dlTime=document.getElementById('dl-time');
+if(dlTime){const n=new Date(Date.now()+3600000);n.setSeconds(0,0);dlTime.value=n.toISOString().slice(0,16)}
+const taskDl=document.getElementById('task-dl');
+if(taskDl){const n=new Date(Date.now()+3600000);n.setSeconds(0,0);taskDl.value=n.toISOString().slice(0,16)}
+</script>
+</body>
+</html>
